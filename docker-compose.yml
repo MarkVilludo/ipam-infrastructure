@@ -1,0 +1,114 @@
+services:
+  gateway:
+    image: nginx:alpine
+    container_name: ipam_gateway
+    ports:
+      - "8000:80"
+    volumes:
+      - ./nginx/gateway.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      auth:
+        condition: service_healthy
+      ip:
+        condition: service_healthy
+    networks:
+      - ipam_net
+
+  auth:
+    build:
+      context: ../ipam-auth-service
+      dockerfile: DockerFile
+    container_name: ipam_auth
+    environment:
+      APP_KEY: base64:2fl+Ktvk6veR+nXbHkFjnLkEQQddwwUFHlQ0qXd/lBo=
+      APP_URL: http://localhost:8000/auth
+      DB_CONNECTION: mysql
+      DB_HOST: auth-db
+      DB_PORT: 3306
+      DB_DATABASE: auth_db
+      DB_USERNAME: root
+      DB_PASSWORD: root
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    networks:
+      - ipam_net
+    expose:
+      - "80"
+    healthcheck:
+      test:
+        ["CMD", "curl", "-f", "-s", "-o", "/dev/null", "http://localhost:80/up"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  ip:
+    build:
+      context: ../ipam-ip-management-service
+      dockerfile: DockerFile
+    container_name: ipam_ip
+    environment:
+      APP_KEY: base64:2fl+Ktvk6veR+nXbHkFjnLkEQQddwwUFHlQ0qXd/lBo=
+      APP_URL: http://localhost:8000/ip
+      DB_CONNECTION: mysql
+      DB_HOST: ip-db
+      DB_PORT: 3306
+      DB_DATABASE: ip_db
+      DB_USERNAME: root
+      DB_PASSWORD: root
+    depends_on:
+      ip-db:
+        condition: service_healthy
+    networks:
+      - ipam_net
+    expose:
+      - "80"
+    healthcheck:
+      test:
+        ["CMD", "curl", "-f", "-s", "-o", "/dev/null", "http://localhost:80/up"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  auth-db:
+    image: mysql:8.0
+    container_name: auth_db
+    environment:
+      MYSQL_DATABASE: auth_db
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - auth_data:/var/lib/mysql
+    networks:
+      - ipam_net
+    healthcheck:
+      test:
+        ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ip-db:
+    image: mysql:8.0
+    container_name: ip_db
+    environment:
+      MYSQL_DATABASE: ip_db
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - ip_data:/var/lib/mysql
+    networks:
+      - ipam_net
+    healthcheck:
+      test:
+        ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  auth_data:
+  ip_data:
+
+networks:
+  ipam_net:
